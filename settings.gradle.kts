@@ -29,4 +29,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "MonumentValleySpace"
 include(":app")
-include(":editor-asset")
