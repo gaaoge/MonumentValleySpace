@@ -1,0 +1,16 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml:2:13-83
+INJECTED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml:2:13-83
+	package
+		INJECTED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml
+	xmlns:android
+		ADDED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml:2:23-81
+uses-sdk
+INJECTED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml reason: use-sdk injection requested
+INJECTED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml
+INJECTED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml
+	android:targetSdkVersion
+		INJECTED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml
+	android:minSdkVersion
+		INJECTED from /Users/gaoge/Sites/PICO/projects/MonumentValleySpace/editor-asset/build/intermediates/tmp/ProcessLibraryManifest/debug/tempAndroidManifest6825377046130943628.xml
