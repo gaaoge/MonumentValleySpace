@@ -1,6 +1,6 @@
 package com.gaaoge.monumentvalleyspace.content
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal enum class Screen { COVER, CHAPTERS, LEVELS, PLAY }
 
 internal data class Destination(val screen: Screen, val theme: Chapter = Chapter.COURT, val index: Int = 0) {

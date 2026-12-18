@@ -7,7 +7,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal fun Courtyard.buildStage(): (Float) -> Unit {
     val backdrop = when (chapter) {
         Chapter.COURT -> arcade()

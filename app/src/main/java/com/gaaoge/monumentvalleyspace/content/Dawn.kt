@@ -1,6 +1,6 @@
 package com.gaaoge.monumentvalleyspace.content
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal val dawn = listOf(
     Level("初阶") {
         begin(-3, 0)

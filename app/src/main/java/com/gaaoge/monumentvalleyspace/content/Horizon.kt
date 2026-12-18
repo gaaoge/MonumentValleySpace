@@ -24,7 +24,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal class Horizon(parent: Entity, private val controls: Entity?) {
     private val sky = Entity()
     private val dome = panoramaMesh()

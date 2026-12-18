@@ -6,7 +6,7 @@ import android.media.MediaPlayer
 import android.media.SoundPool
 import com.gaaoge.monumentvalleyspace.R
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal class GameSounds(context: Context) {
     private val app = context.applicationContext
     private val pool = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(

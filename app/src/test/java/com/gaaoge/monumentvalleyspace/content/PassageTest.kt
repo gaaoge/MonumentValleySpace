@@ -5,8 +5,36 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 class PassageTest {
+    @Test
+    fun finaleWaitsForFireworksAndCoverRegardlessOfLastLevel() {
+        val all = (1 shl 18) - 1
+        for (chapter in chapters) for (index in chapter.levels.indices) {
+            val star = chapter.star(index)
+            val journey = Journey(all xor star)
+            journey.complete(chapter.star((index + 1) % chapter.levels.size))
+            assertEquals(false, journey.finale)
+            journey.complete(star)
+            assertTrue(journey.locked)
+            journey.advanceFinale(Screen.PLAY, true, false)
+            assertNull(journey.pending)
+            journey.advanceFinale(Screen.PLAY, false, false)
+            assertEquals(Destination(Screen.COVER), journey.pending)
+            journey.pending = null
+            journey.visibility = .5f
+            journey.advanceFinale(Screen.COVER, false, false)
+            assertTrue(journey.finale)
+            journey.visibility = 1f
+            journey.advanceFinale(Screen.COVER, false, true)
+            assertTrue(journey.locked)
+            journey.advanceFinale(Screen.COVER, false, false)
+            assertEquals(false, journey.locked)
+            journey.complete(star)
+            assertEquals(false, journey.finale)
+        }
+    }
+
     @Test
     fun twoIslandLayersAndReturn() {
         val selection = Destination(Screen.CHAPTERS)

@@ -2,7 +2,7 @@ package com.gaaoge.monumentvalleyspace.content
 
 import kotlin.math.abs
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal val dusk = listOf(
     Level("微火") {
         begin(-2, 0)

@@ -1,5 +1,6 @@
 package com.gaaoge.monumentvalleyspace.content
 
+import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.HoverEffectComponent
 import com.pico.spatial.core.ecs.InteractableComponent
@@ -8,6 +9,8 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
+import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
@@ -45,6 +48,7 @@ internal class Courtyard(val destination: Destination) {
     private var stride = 0f
     private var movement = 0f
     private val targets = mutableMapOf<Long, Target>()
+    private var greetingRequested = false
     // 旧实体销毁时 SDK 会关闭其网格，缓存不能跨场景共享。
     private val meshes = mutableMapOf<String, MeshResource>()
     private val paints = mutableMapOf<Int, UnlitMaterial>()
@@ -52,6 +56,11 @@ internal class Courtyard(val destination: Destination) {
     private var previousScale = Float.NaN
     private var previousGlow = Float.NaN
     private var celebrationTime = -1f
+    val fireworksActive get() = celebrationTime >= 0f
+    private var cheerStart = -1f
+    private lateinit var victoryTitle: Entity
+    var cheering = false
+        private set
     private val bursts by lazy {
         val colors = listOf(GOLD, SNOW, MINT, ROSE)
         List(5) { index ->
@@ -73,6 +82,13 @@ internal class Courtyard(val destination: Destination) {
     private val animate: (Float) -> Unit
 
     fun target(entity: Entity?) = entity?.let { targets[it.getUUID()] }
+
+    private fun Entity.highlight(action: Target, vararg shapes: ShapeResource) {
+        components.set(CollisionComponent(shapes.toList(), PhysicsMaterialResource()))
+        components.set(InteractableComponent())
+        components.set(HoverEffectComponent())
+        targets[getUUID()] = action
+    }
 
     internal fun Entity.place(parent: Entity, x: Float, y: Float, z: Float): Entity {
         parent.addChild(this)
@@ -205,7 +221,9 @@ internal class Courtyard(val destination: Destination) {
 
     private fun travelerModel(): List<Entity> {
         traveler.place(board, 0f, 0f, 0f)
-        traveler.disc(0f, .009f, 0f, .115f, .009f, 0xb2a6ad).pose.setScaleVector(Vector3(1f, 1f, .7f))
+        val shadow = if (destination.screen == Screen.COVER) board else traveler
+        val size = if (destination.screen == Screen.COVER) 2.3f else 1f
+        shadow.disc(0f, .009f * size, 0f, .115f, .009f, 0xb2a6ad).pose.setScaleVector(Vector3(size, size, .7f * size))
         figure.place(traveler, 0f, 0f, 0f)
         val arms = List(feet.size) { i ->
             val side = i * 2 - 1
@@ -240,36 +258,91 @@ internal class Courtyard(val destination: Destination) {
         return arms
     }
 
+    fun greet() {
+        greetingRequested = true
+    }
+
+    fun prepareVictory() {
+        victoryTitle = victoryText().also { it.enabled = false }
+    }
+
+    fun startCheer(time: Float) {
+        if (cheerStart < 0f) {
+            cheerStart = time
+            cheering = true
+        }
+    }
+
     private fun welcome(): (Float) -> Unit {
         val arms = travelerModel()
         traveler.pose.setScaleVector(Vector3(2.3f, 2.3f, 2.3f))
+        traveler.highlight(Target.TRAVELER,
+            ShapeResource.createBox(Vector3(.41f, .68f, .38f)).offsetByTranslation(Vector3(0f, .32f, -.12f)))
         var action = (0..2).random()
+        val reactions = intArrayOf(3, 4, 0, 1, 2)
+        var next = 0
         var start = -1f
 
         return { time ->
             if (start < 0f) start = time
-            if (time - start >= 4.5f) {
-                action = (action + (1..2).random()) % 3
+            if (cheering && action != 5) {
+                action = 5
+                start = cheerStart
+            } else if (greetingRequested) {
+                greetingRequested = false
+                if (reactions[next] == action) next = (next + 1) % reactions.size
+                action = reactions[next]
+                next = (next + 1) % reactions.size
+                start = time
+            } else if (time - start >= 4.5f) {
+                action = if (action < 3) (action + (1..2).random()) % 3 else (0..2).random()
                 start = time
             }
             val t = time - start
-            val lift = ((t - .5f) / .75f).coerceIn(0f, 1f) * ((3.2f - t) / .85f).coerceIn(0f, 1f)
+            val lift = (t / .55f).coerceIn(0f, 1f) * ((3.2f - t) / .85f).coerceIn(0f, 1f)
             val amount = lift * lift * (3f - 2f * lift)
             val wave = if (action == 0) amount else 0f
             val bow = if (action == 1) amount else 0f
             val stretch = if (action == 2) amount else 0f
+            val spin = if (action == 3) (t / 1.25f).coerceIn(0f, 1f) else 0f
+            val cheer = if (action == 5) (t / 1.6f).coerceIn(0f, 1f) else 0f
+            val bounce = abs(sin(cheer * 6.2831855f))
+            val raised = if (action == 5) (t / .24f).coerceIn(0f, 1f) * ((2.1f - t) / .5f).coerceIn(0f, 1f) else 0f
+            val jump = 4f * spin * (1f - spin) + bounce * (.68f + .32f * cheer)
+            val step = if (action == 4) (t / 2.1f).coerceIn(0f, 1f) else 0f
+            val sway = sin(step * 6.2831855f) * sin(step * 3.1415927f)
+            val hop = abs(sin(step * 12.566371f))
+            traveler.pose.setPosition(Vector3(.61f * sway, .45f * jump + .2f * hop, 0f))
+            traveler.pose.setEulerAngles(EulerAngles(yaw = 360f * spin * spin * (3f - 2f * spin), roll = -24f * sway))
+            feet.forEachIndexed { i, foot ->
+                val side = i * 2 - 1
+                foot.pose.setPosition(Vector3(side * (.045f + .035f * hop), .06f + .04f * jump, side * .055f * sway))
+            }
             figure.pose.setPosition(Vector3(0f, .006f * sin(time * 2.1f) + .009f * stretch, 0f))
             figure.pose.setEulerAngles(EulerAngles(pitch = -21.80141f + 13f * bow))
-            head.pose.setEulerAngles(EulerAngles(pitch = -3f + 12f * bow - 14f * stretch, roll = -6f * wave))
+            head.pose.setEulerAngles(EulerAngles(pitch = -3f + 12f * bow - 14f * stretch - 12f * raised, roll = -6f * wave))
             arms.forEachIndexed { i, arm ->
                 val side = i * 2 - 1
-                val angle = 14f + 68f * stretch + if (i == 1) wave * (102f + 14f * sin(t * 10f)) else 0f
+                val angle = 14f + 68f * stretch + 95f * jump + 75f * hop + raised * (96f - 58f * bounce) +
+                    if (i == 1) wave * (102f + 14f * sin(t * 10f)) else 0f
                 // 绕肩部摆动，静止时保持关内手臂的位置。
                 val radians = angle * .017453293f
                 val x = .115f + .081f * (sin(radians) - sin(.2443461f))
                 val y = .285f + .081f * (cos(.2443461f) - cos(radians))
                 arm.pose.setPosition(Vector3(side * x, y, 0f))
                 arm.pose.setEulerAngles(EulerAngles(roll = side * angle))
+            }
+            if (cheerStart >= 0f) {
+                val elapsed = time - cheerStart - 1.6f
+                if (elapsed >= 0f) {
+                    val title = victoryTitle
+                    if (!title.selfEnabled) title.enabled = true
+                    val u = (elapsed / .42f).coerceIn(0f, 1f) - 1f
+                    val size = (1f + 2.5f * u * u * u + 1.5f * u * u).coerceAtLeast(.001f)
+                    title.pose.setScaleVector(Vector3(size, size, size))
+                    title.pose.setPosition(Vector3(0f, 2.14f + .02f * sin(elapsed * 2f), -.856f))
+                    if (elapsed >= .5f) cheering = false
+                }
             }
         }
     }
@@ -291,47 +364,47 @@ internal class Courtyard(val destination: Destination) {
         }
     }
 
-    private fun Entity.island(action: Target?, accent: Int, scale: Float) {
+    private fun Entity.island(accent: Int, scale: Float) {
         pose.setScaleVector(Vector3(scale, scale, scale))
-        disc(0f, -.095f, 0f, .84f, .19f, IVORY, action)
+        disc(0f, -.095f, 0f, .84f, .19f, IVORY)
         ring(0f, .004f, 0f, .807f, .018f, GOLD)
         disc(0f, -.21f, 0f, .846f, .04f, GOLD)
-        disc(0f, -.31f, 0f, .775f, .16f, accent, action)
-        disc(0f, -.49f, 0f, .615f, .2f, STONE, action)
-        disc(0f, -.675f, 0f, .444f, .17f, SHADE, action)
+        disc(0f, -.31f, 0f, .775f, .16f, accent)
+        disc(0f, -.49f, 0f, .615f, .2f, STONE)
+        disc(0f, -.675f, 0f, .444f, .17f, SHADE)
         disc(0f, -.84f, 0f, .265f, .16f, accent)
         disc(0f, -.975f, 0f, .108f, .11f, GOLD)
     }
 
-    private fun Entity.landmark(item: Chapter, action: Target?) {
+    private fun Entity.landmark(item: Chapter) {
         when (item) {
             Chapter.COURT -> {
                 repeat(5) { i ->
                     val height = .13f * (i + 1)
-                    block(-.54f + .19f * i, height / 2, .13f, .19f, height, .55f, 0x74bcb3, action)
+                    block(-.54f + .19f * i, height / 2, .13f, .19f, height, .55f, 0x74bcb3)
                 }
-                for (x in listOf(.24f, .56f)) block(x, .55f, -.1f, .12f, 1.1f, .35f, IVORY, action)
-                block(.4f, 1.11f, -.1f, .56f, .12f, .43f, GOLD, action)
+                for (x in listOf(.24f, .56f)) block(x, .55f, -.1f, .12f, 1.1f, .35f, IVORY)
+                block(.4f, 1.11f, -.1f, .56f, .12f, .43f, GOLD)
             }
             Chapter.TIDE -> {
-                disc(0f, .055f, 0f, .6f, .11f, 0x375680, action)
+                disc(0f, .055f, 0f, .6f, .11f, 0x375680)
                 ring(0f, .61f, -.13f, .52f, .058f, 0x74dce6).pose.setEulerAngles(EulerAngles(pitch = 90f))
-                disc(0f, .61f, -.11f, .245f, .09f, GOLD, action).pose.setEulerAngles(EulerAngles(pitch = 90f))
-                block(-.28f, .16f, .29f, .55f, .12f, .23f, 0xe58c63, action)
+                disc(0f, .61f, -.11f, .245f, .09f, GOLD).pose.setEulerAngles(EulerAngles(pitch = 90f))
+                block(-.28f, .16f, .29f, .55f, .12f, .23f, 0xe58c63)
             }
             Chapter.LAMPS -> for (i in -1..1) {
                 val h = if (i == 0) 1.02f else .55f
                 val x = i * .46f
-                block(x, h / 2, 0f, .32f, h, .35f, 0x8c3855, action)
+                block(x, h / 2, 0f, .32f, h, .35f, 0x8c3855)
                 block(x, h - .18f, .19f, .13f, .23f, .043f, GOLD)
-                block(x, h, 0f, .45f, .09f, .49f, 0x502d54, action)
+                block(x, h, 0f, .45f, .09f, .49f, 0x502d54)
                 block(x, h + .11f, 0f, .29f, .13f, .32f, 0xf69769)
             }
             Chapter.GALLERY -> Unit
         }
     }
 
-    private fun Entity.miniature(index: Int, action: Target) {
+    private fun Entity.miniature(index: Int): Float {
         val pieces = Crossing(theme, index).pieces
         val cx = (pieces.minOf { it.position.x } + pieces.maxOf { it.position.x }) / 2
         val cz = (pieces.minOf { it.position.z } + pieces.maxOf { it.position.z }) / 2
@@ -342,6 +415,7 @@ internal class Courtyard(val destination: Destination) {
             sqrt(dx * dx + dz * dz)
         }
         val scale = .736f / span
+        var top = 0f
         for (piece in pieces) {
             val x = (piece.position.x - cx) * scale
             val z = (piece.position.z - cz) * scale
@@ -352,9 +426,11 @@ internal class Courtyard(val destination: Destination) {
                 Kind.TILE -> STONE
                 else -> JADE
             }
-            block(x, height / 2, z, .91f * scale, height, .91f * scale, color,
-                if (piece.kind == Kind.GATE) action else null)
+            top = maxOf(top, height)
+            block(x, height / 2, z, .91f * scale, height, .91f * scale, color)
         }
+
+        return top
     }
 
     private fun Entity.numberDots(index: Int) {
@@ -378,11 +454,19 @@ internal class Courtyard(val destination: Destination) {
         if (i < islandCount) {
             val action = switches[i]
             val island = Entity().place(board, 0f, 0f, 0f)
-            island.island(action, TEAL, if (browsing) 1.2f else 1.04f)
+            island.island(TEAL, if (browsing) 1.2f else 1.04f)
             island.numberDots(i)
-            if (browsing) island.landmark(chapters[i], action) else island.miniature(i, action)
+            val height = if (browsing) {
+                island.landmark(chapters[i])
+                1.18f
+            } else island.miniature(i)
             val badge = island.block(0f, 1.42f, 0f, .18f, .18f, .18f, GOLD)
             badge.pose.setEulerAngles(EulerAngles(roll = 45f))
+            island.highlight(action,
+                ShapeResource.createBox(Vector3(1.6f, .4f, 1.6f)).offsetByTranslation(Vector3(0f, -.2f, 0f)),
+                ShapeResource.createBox(Vector3(.95f, .5f, .95f)).offsetByTranslation(Vector3(0f, -.65f, 0f)),
+                ShapeResource.createBox(Vector3(1.42f, height, if (browsing) .8f else 1.42f))
+                    .offsetByTranslation(Vector3(0f, height / 2, 0f)))
             badges.add(badge)
             islands.add(island)
         }
@@ -421,7 +505,7 @@ internal class Courtyard(val destination: Destination) {
         animate = when (destination.screen) {
             Screen.COVER -> {
                 val base = Entity().place(board, 0f, 0f, 0f)
-                base.island(null, JADE, 1.85f)
+                base.island(JADE, 1.85f)
                 welcome()
             }
             Screen.CHAPTERS, Screen.LEVELS -> archipelago()

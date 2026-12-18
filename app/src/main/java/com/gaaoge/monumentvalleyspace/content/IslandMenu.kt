@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Text
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 private val ink = Color(0xFF243E5B)
 private val gold = Color(0xFFF9C878)
 private val ivory = Color(0xFFFFFEF7)

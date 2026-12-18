@@ -1,6 +1,6 @@
 package com.gaaoge.monumentvalleyspace.content
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal val tides = listOf(
     Level("新月") {
         begin(-3, 1)

@@ -1,5 +1,6 @@
 package com.gaaoge.monumentvalleyspace.content
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,8 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,19 +25,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.geometry.RotationAxis3D
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTransformGesture
+import com.pico.spatial.ui.foundation.hover.SpatialHoverEffectGroup
+import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
+import com.pico.spatial.ui.foundation.hover.spatialHoverEffectGroup
 import kotlin.math.abs
 import kotlinx.coroutines.isActive
 
@@ -46,7 +52,35 @@ internal class Journey(initialStars: Int) {
         private set
     var completed by mutableStateOf(initialStars)
     var visibility by mutableStateOf(1f)
-    val locked get() = pending != null || visibility < 1f
+    var expanded by mutableStateOf(false)
+    var finale by mutableStateOf(false)
+        private set
+    val locked get() = finale || pending != null || visibility < 1f || world?.game?.let { game ->
+        game.busy && game.step == Crossing.Step.EXIT && finishesJourney(game.chapter.star(game.index))
+    } == true
+
+    private fun finishesJourney(star: Int): Boolean {
+        val result = completed or star
+
+        return result != completed && chapters.all { chapter ->
+            chapter.levels.indices.all { result and chapter.star(it) != 0 }
+        }
+    }
+
+    fun complete(star: Int) {
+        if (finishesJourney(star)) {
+            finale = true
+            expanded = false
+        }
+        completed = completed or star
+    }
+
+    fun advanceFinale(screen: Screen, fireworks: Boolean, cheering: Boolean) {
+        if (finale && pending == null && visibility == 1f) {
+            if (screen == Screen.PLAY && !fireworks) pending = Destination(Screen.COVER)
+            if (screen == Screen.COVER && !cheering) finale = false
+        }
+    }
 
     fun toggleMode() {
         if (!locked) {
@@ -70,7 +104,10 @@ internal class Journey(initialStars: Int) {
     fun select(target: Target) {
         val active = world ?: return
         if (locked) return
-        if (active.destination.screen == Screen.PLAY) {
+        if (active.destination.screen == Screen.COVER && target == Target.TRAVELER) {
+            active.greet()
+            sounds?.tap()
+        } else if (active.destination.screen == Screen.PLAY) {
             val game = active.game
             if (!game.busy) {
                 game.select(target)
@@ -119,7 +156,9 @@ fun HomeStage() {
             journey.visibility = visible
             host.horizon.update(journey.virtual, (next ?: host.current.destination).theme, fade.skyProgress, time)
             if (next != null && host.prepare(next) && visible == 0f) {
+                journey.expanded = false
                 journey.world = host.replace(time, journey.completed)
+                if (journey.finale && next.screen == Screen.COVER) host.current.prepareVictory()
                 journey.pending = null
             }
             val world = host.current
@@ -129,10 +168,14 @@ fun HomeStage() {
             if (moving && game.step == Crossing.Step.DONE) {
                 world.celebrate()
                 journey.sounds?.celebrate()
-                journey.completed = journey.completed or game.chapter.star(game.index)
+                journey.complete(game.chapter.star(game.index))
                 progress.edit().putInt("pages", journey.completed).apply()
             }
+            if (journey.finale && world.destination.screen == Screen.COVER && visible == 1f) {
+                world.startCheer(time)
+            }
             world.render(time, dt, visible)
+            journey.advanceFinale(world.destination.screen, world.fireworksActive, world.cheering)
         }
     }
 
@@ -183,56 +226,87 @@ fun HomeStage() {
             },
         initial = { content, attachments ->
             val controls = attachments.entity(id = "controls")
-            val host = StageHost(controls)
-            content.addEntity(host.root)
-            controls?.let { panel ->
-                panel.pose.setPosition(Vector3(0f, 1.91f, -1.42f))
-                content.addEntity(panel)
+            val host = StageHost(controls, attachments.entity(id = "dragPreview"), progress.getBoolean("panelMoved", false)) {
+                progress.edit().putBoolean("panelMoved", true).apply()
             }
+            content.addEntity(host.root)
             journey.world = host.current
             stage = host
         },
         attachments = {
             AttachmentPanel(id = "controls") {
-                val world = journey.world
-                val density = LocalDensity.current
-                var panelHeight by remember { mutableStateOf(0.dp) }
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ModeSwitch(journey)
-                    Box(Modifier.width(680.dp)) {
-                        if (world != null && journey.pending == null && journey.visibility > 0f) {
-                            key(world) {
-                                Column(
-                                    modifier = Modifier.width(680.dp)
-                                        .onSizeChanged { panelHeight = with(density) { it.height.toDp() } }
-                                        .alpha(journey.visibility).islandPanel(world.destination),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    if (world.destination.screen == Screen.PLAY) Controls(world.game, journey)
-                                    else Atlas(world.destination, journey)
-                                }
-                            }
-                        } else {
-                            Spacer(Modifier.height(panelHeight))
-                        }
-                    }
-                }
+                StagePanel(journey, stage, false)
+            }
+            AttachmentPanel(id = "dragPreview") {
+                StagePanel(journey, stage, true)
             }
         }
     )
 }
 
 @Composable
+private fun StagePanel(journey: Journey, host: StageHost?, preview: Boolean) {
+    val world = journey.world
+    val density = LocalDensity.current
+    val group = remember { SpatialHoverEffectGroup.obtain() }
+    var panelHeight by remember { mutableStateOf(0.dp) }
+    val draggable = !preview && host?.canDrag == true && world != null && !journey.locked
+    val trigger = if (draggable && host != null) Modifier
+        .spatialHoverEffectGroup(group.behavior(SpatialHoverEffectGroup.Behavior.Trigger))
+        .spatialHoverEffect { alpha(1f) }
+        .panelGrab(host) else Modifier
+
+    // 手势接收面固定在抓取起点，预览随浮岛移动。
+    Column(
+        modifier = if (preview) Modifier.previewOnly() else Modifier.graphicsLayer {
+            alpha = if (host?.moving == true) 0f else 1f
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        ModeSwitch(journey)
+        Box(Modifier.width(680.dp)) {
+            if (world != null && journey.pending == null && journey.visibility > 0f) {
+                key(world) {
+                    Column(
+                        modifier = Modifier.width(680.dp).then(trigger)
+                            .onSizeChanged { panelHeight = with(density) { it.height.toDp() } }
+                            .alpha(journey.visibility).islandPanel(world.destination),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (world.destination.screen == Screen.PLAY) Controls(world.game, journey)
+                        else Atlas(world.destination, journey)
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(panelHeight))
+            }
+        }
+        Box(Modifier.height(32.dp), contentAlignment = Alignment.TopCenter) {
+            if (draggable && host?.hasMovedPanel == false) {
+                Box(Modifier.spatialHoverEffectGroup(group.behavior(SpatialHoverEffectGroup.Behavior.Responder))
+                    .spatialHoverEffect { alpha(if (it.isActive) 1f else 0f) }
+                    .background(Color(0xEC243E5B), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 3.dp)) {
+                    Text(text = "拖动可改变位置", color = Color.White, fontSize = 17.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ModeSwitch(journey: Journey) {
+    val label = if (journey.virtual) "切换MR" else "切换VR"
     StoneKey(
-        modifier = Modifier.size(112.dp, 60.dp),
+        modifier = Modifier.size(144.dp, 60.dp),
         tint = if (journey.virtual) Color(0xFF1A2E5C) else Color(0xFF216D72),
         enabled = !journey.locked,
-        label = if (journey.virtual) "切换至 MR" else "切换至 VR",
+        label = label,
         onClick = journey::toggleMode
     ) {
-        Text(text = if (journey.virtual) "VR" else "MR", fontSize = 28.sp, color = Color.White)
+        Text(text = label, fontSize = 28.sp, color = Color.White)
     }
 }
 
@@ -320,7 +394,7 @@ private fun Atlas(page: Destination, journey: Journey) {
 
 @Composable
 private fun Controls(game: Crossing, journey: Journey) {
-    var expanded by remember { mutableStateOf(false) }
+    val expanded = journey.expanded
     val done = game.step == Crossing.Step.DONE
     val page = Destination(Screen.PLAY, game.chapter, game.index)
     val next = if (done) page.afterWin() else null
@@ -330,8 +404,10 @@ private fun Controls(game: Crossing, journey: Journey) {
                 ChapterSeal(game.chapter)
                 Text(text = "${game.chapter.title}  0${game.index + 1} · ${game.level.name}", color = Color(0xFF243E5B), fontSize = 20.sp)
             }
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                Control(if (expanded) "收起" else "操作") { expanded = !expanded }
+            if (!journey.finale) {
+                Box(Modifier.align(Alignment.CenterEnd)) {
+                    Control(if (expanded) "收起" else "操作") { journey.expanded = !expanded }
+                }
             }
         }
     }
@@ -350,7 +426,7 @@ private fun Controls(game: Crossing, journey: Journey) {
             if (!done) Control("重置") { if (!journey.locked) game.reset() }
         }
     }
-    if (done) {
+    if (done && !journey.finale) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Control("再玩一次") { if (!journey.locked) game.reset() }
             if (next != null && next.screen != Screen.CHAPTERS) {

@@ -2,10 +2,10 @@ package com.gaaoge.monumentvalleyspace.content
 
 import kotlin.math.abs
 
-/** @author gaoge@corp.netease.com */
+/** @author gaoge */
 internal enum class Target {
     BRIDGE, BRIDGE_B, BRIDGE_C, LANDING, LIFT, GATE, BOAT, MOON, MOON_B, MOON_C, MOON_D,
-    LEFT, CENTER, RIGHT, FOUR, FIVE, SIX
+    LEFT, CENTER, RIGHT, FOUR, FIVE, SIX, TRAVELER
 }
 
 internal data class Point(val x: Float, val y: Float, val z: Float) {
