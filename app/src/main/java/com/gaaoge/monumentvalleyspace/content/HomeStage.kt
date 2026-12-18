@@ -1,6 +1,7 @@
 package com.gaaoge.monumentvalleyspace.content
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +46,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.isActive
 
 internal class Journey(initialStars: Int) {
+    val buttonSources = mutableMapOf<String, MutableInteractionSource>()
     var sounds: GameSounds? = null
     var world by mutableStateOf<Courtyard?>(null)
     var pending by mutableStateOf<Destination?>(null)
@@ -246,32 +248,38 @@ fun HomeStage() {
 
 @Composable
 private fun StagePanel(journey: Journey, host: StageHost?, preview: Boolean) {
+    CompositionLocalProvider(LocalButtonSources provides journey.buttonSources) {
+        PanelContent(journey, host, preview)
+    }
+}
+
+@Composable
+private fun PanelContent(journey: Journey, host: StageHost?, preview: Boolean) {
     val world = journey.world
+    val inputOnly = !preview && host?.canDrag == true
     val density = LocalDensity.current
     val group = remember { SpatialHoverEffectGroup.obtain() }
     var panelHeight by remember { mutableStateOf(0.dp) }
-    val draggable = !preview && host?.canDrag == true && world != null && !journey.locked
+    val draggable = inputOnly && world != null && !journey.locked
     val trigger = if (draggable && host != null) Modifier
         .spatialHoverEffectGroup(group.behavior(SpatialHoverEffectGroup.Behavior.Trigger))
         .spatialHoverEffect { alpha(1f) }
         .panelGrab(host) else Modifier
 
-    // 手势接收面固定在抓取起点，预览随浮岛移动。
+    // 前层保留命中与提示，后层持续绘制并跟随浮岛。
     Column(
-        modifier = if (preview) Modifier.previewOnly() else Modifier.graphicsLayer {
-            alpha = if (host?.moving == true) 0f else 1f
-        },
+        modifier = if (preview) Modifier.previewOnly() else Modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ModeSwitch(journey)
+        Box(Modifier.alpha(if (inputOnly) 0f else 1f)) { ModeSwitch(journey) }
         Box(Modifier.width(680.dp)) {
             if (world != null && journey.pending == null && journey.visibility > 0f) {
                 key(world) {
                     Column(
                         modifier = Modifier.width(680.dp).then(trigger)
                             .onSizeChanged { panelHeight = with(density) { it.height.toDp() } }
-                            .alpha(journey.visibility).islandPanel(world.destination),
+                            .alpha(if (inputOnly) 0f else journey.visibility).islandPanel(world.destination),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -347,7 +355,7 @@ private fun Atlas(page: Destination, journey: Journey) {
     when (page.screen) {
         Screen.COVER -> {
             Text(text = "循 晨 光 · 渡 月 海 · 点 暮 灯", fontSize = 20.sp, color = Color(0xFF586573))
-            StoneKey(Modifier.size(222.dp, 62.dp), Color(0xFF216D72), onClick = { journey.open(Destination(Screen.CHAPTERS)) }) {
+            StoneKey(Modifier.size(222.dp, 62.dp), Color(0xFF216D72), label = "开始旅程", onClick = { journey.open(Destination(Screen.CHAPTERS)) }) {
                 Text(text = "开 始 旅 程", fontSize = 23.sp, color = Color.White)
             }
         }
@@ -358,7 +366,7 @@ private fun Atlas(page: Destination, journey: Journey) {
                     val won = item.levels.indices.count { journey.completed and item.star(it) != 0 }
                     val name = item.title.substringAfter("· ")
                     val done = won == item.levels.size
-                    StoneKey(Modifier.weight(1f).height(86.dp), onClick = { journey.choose(i) }) {
+                    StoneKey(Modifier.weight(1f).height(86.dp), label = item.title, onClick = { journey.choose(i) }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             ChapterSeal(item)
                             Column {
@@ -376,7 +384,7 @@ private fun Atlas(page: Destination, journey: Journey) {
                     repeat(3) { col ->
                         val i = row * 3 + col
                         val done = journey.completed and page.theme.star(i) != 0
-                        StoneKey(Modifier.weight(1f).height(62.dp), onClick = { journey.choose(i) }) {
+                        StoneKey(Modifier.weight(1f).height(62.dp), label = page.theme.levels[i].name, onClick = { journey.choose(i) }) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Text(text = "0${i + 1}", fontSize = 19.sp, color = Color(0xFF496579))
                                 Text(text = page.theme.levels[i].name, fontSize = 22.sp, color = Color(0xFF243E5B))

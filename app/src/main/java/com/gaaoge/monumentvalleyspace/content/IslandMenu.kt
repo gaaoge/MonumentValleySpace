@@ -7,7 +7,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -100,16 +100,18 @@ private fun DrawScope.gate() {
     }
 }
 
+internal val LocalButtonSources = staticCompositionLocalOf<MutableMap<String, MutableInteractionSource>> { mutableMapOf() }
+
 @Composable
 internal fun StoneKey(
     modifier: Modifier = Modifier,
     tint: Color? = null,
     enabled: Boolean = true,
-    label: String? = null,
+    label: String,
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = LocalButtonSources.current.getOrPut(label) { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val drop = if (pressed) 4.dp else 0.dp
 
@@ -135,7 +137,7 @@ internal fun StoneKey(
 
 @Composable
 internal fun Control(label: String, accent: Boolean = false, onClick: () -> Unit) {
-    StoneKey(tint = if (accent) Chapter.COURT.tint else null, onClick = onClick) {
+    StoneKey(tint = if (accent) Chapter.COURT.tint else null, label = label, onClick = onClick) {
         Text(text = label, color = if (accent) ivory else ink, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }

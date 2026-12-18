@@ -14,14 +14,14 @@ internal class StageHost(
     private val onFirstPanelMove: () -> Unit
 ) {
     val root = Entity()
-    val horizon = Horizon(root, controls)
+    private val panels = Entity()
+    val horizon = Horizon(root, panels)
     private val table = Entity()
     private val panelPosition = Vector3(0f, 1.91f, -1.42f)
     val canDrag = controls != null && preview != null
     var hasMovedPanel by mutableStateOf(panelMoved)
         private set
-    var moving by mutableStateOf(false)
-        private set
+    private var moving = false
     var current = Courtyard(Destination(Screen.COVER))
         private set
     private var incoming: Courtyard? = null
@@ -30,36 +30,34 @@ internal class StageHost(
     init {
         table.pose.setPosition(Vector3(0f, -.30f, 0f))
         check(root.addChild(table))
+        check(root.addChild(panels))
         controls?.let { panel ->
-            alignControls()
-            check(root.addChild(panel))
+            alignPanel(panel)
+            check(panels.addChild(panel))
         }
         preview?.let { panel ->
-            panel.enabled = false
-            panel.pose.setPosition(panelPosition)
-            check(table.addChild(panel))
+            alignPanel(panel)
+            check(panels.addChild(panel))
         }
         current.render(0f, 0f, 1f)
         check(table.addChild(current.root))
     }
 
-    private fun alignControls() {
+    private fun alignPanel(panel: Entity) {
         val position = table.pose.position
-        controls?.pose?.setPosition(Vector3(position.x, position.y + panelPosition.y, position.z + panelPosition.z))
+        val depth = position.z + panelPosition.z
+        panel.pose.setPosition(Vector3(position.x, position.y + panelPosition.y,
+            if (panel === controls && canDrag) depth + .001f else depth))
     }
 
     fun beginDrag() {
-        if (preview != null && controls != null) {
-            moving = true
-            preview.enabled = true
-        }
+        moving = canDrag
     }
 
     fun endDrag() {
         if (moving) {
-            alignControls()
-            preview?.enabled = false
             moving = false
+            controls?.let(::alignPanel)
         }
     }
 
@@ -73,6 +71,7 @@ internal class StageHost(
         )
         if (position.x != origin.x || position.y != origin.y || position.z != origin.z) {
             table.pose.setPosition(position)
+            preview?.let(::alignPanel)
             if (!hasMovedPanel) {
                 hasMovedPanel = true
                 onFirstPanelMove()
