@@ -7,10 +7,10 @@ import org.junit.Test
 
 class CrossingTest {
     // 数字为机关编号，A、B 分别为零度和九十度观察角。
-    private val scripts = listOf(
-        listOf("12A24", "1243", "142344", "122233", "A1B", "13"),
-        listOf("11121", "112333", "13131", "12213311", "1113222", "121321142111"),
-        listOf("13", "31421", "34", "145236", "122", "135")
+    private val scripts = mapOf(
+        Chapter.COURT to listOf("12A24", "1243", "142344", "122233", "A1B", "13"),
+        Chapter.LAMPS to listOf("13", "31421", "34", "145236", "122", "135"),
+        Chapter.TIDE to listOf("11121", "112333", "13131", "12213311", "1113222", "121321142111")
     )
 
     private fun play(game: Crossing, target: Target) {
@@ -26,14 +26,14 @@ class CrossingTest {
 
     @Test
     fun eachLevelCanFinishAndRestart() {
-        chapters.forEachIndexed { chapterIndex, chapter ->
+        chapters.forEach { chapter ->
             assertEquals(6, chapter.levels.size)
             chapter.levels.indices.forEach { i ->
                 val game = Crossing(chapter, i)
                 val initial = game.pieces
                 game.select(Target.GATE)
                 assertFalse(game.busy)
-                for (input in scripts[chapterIndex][i]) {
+                for (input in scripts.getValue(chapter)[i]) {
                     when (input) {
                         'A' -> repeat(6) { game.view(game.yaw + 6f, 1f, true) }
                         'B' -> repeat(15) { game.view(game.yaw + 6f, 1f, true) }
@@ -109,6 +109,11 @@ class CrossingTest {
 
     @Test
     fun separateStarsAndLegacyProgress() {
+        assertEquals(listOf(Chapter.COURT, Chapter.LAMPS, Chapter.TIDE), chapters)
+        assertEquals(64, Chapter.TIDE.star(0))
+        assertEquals(4096, Chapter.LAMPS.star(0))
+        assertEquals(Chapter.TIDE.star(0), migrateStars(2))
+        assertEquals(Chapter.LAMPS.star(0), migrateStars(4))
         val stars = chapters.flatMap { chapter -> chapter.levels.indices.map { chapter.star(it) } }
         assertEquals(18, stars.toSet().size)
         assertEquals(1 + 64 + 4096, migrateStars(7))

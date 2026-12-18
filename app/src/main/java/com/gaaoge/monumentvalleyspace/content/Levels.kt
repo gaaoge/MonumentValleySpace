@@ -17,8 +17,8 @@ internal data class Point(val x: Float, val y: Float, val z: Float) {
 internal enum class Chapter(val title: String, val start: Point, val goal: Point) {
     GALLERY("云上星图", Point(0f, 0f, 0f), Point(0f, 0f, 0f)),
     COURT("壹 · 晨光石廊", Point(-3f, 0f, 0f), Point(2f, .6f, -2f)),
-    TIDE("贰 · 月夜水港", Point(-3f, 0f, 1f), Point(3f, 1f, -1f)),
-    LAMPS("叁 · 暮色灯庭", Point(-2f, 0f, 0f), Point(2f, 0f, 0f))
+    LAMPS("贰 · 暮色灯庭", Point(-2f, 0f, 0f), Point(2f, 0f, 0f)),
+    TIDE("叁 · 月夜水港", Point(-3f, 0f, 1f), Point(3f, 1f, -1f))
 }
 
 internal enum class Kind { START, GATE, TILE, BRIDGE, LIFT, BOAT, LAMP, SWITCH, STAR }
@@ -32,7 +32,7 @@ internal data class Piece(
     val lit: Boolean = false
 )
 
-internal val chapters = listOf(Chapter.COURT, Chapter.TIDE, Chapter.LAMPS)
+internal val chapters = Chapter.entries.filterNot { it == Chapter.GALLERY }
 internal val switches = listOf(Target.LEFT, Target.CENTER, Target.RIGHT, Target.FOUR, Target.FIVE, Target.SIX)
 
 internal data class Level(val name: String, val layout: Puzzle.() -> Unit)
@@ -84,13 +84,21 @@ internal class Puzzle(val state: State, val yaw: Float) {
 
 internal val Chapter.levels: List<Level> get() = when (this) {
     Chapter.COURT -> dawn
-    Chapter.TIDE -> tides
     Chapter.LAMPS -> dusk
+    Chapter.TIDE -> tides
     Chapter.GALLERY -> emptyList()
 }
 
-internal fun Chapter.star(index: Int) = 1 shl (chapters.indexOf(this) * 6 + index)
+// 存档位按主题固定，不随选章顺序变化。
+private val Chapter.saveSlot: Int get() = when (this) {
+    Chapter.COURT -> 0
+    Chapter.LAMPS -> 2
+    Chapter.TIDE -> 1
+    Chapter.GALLERY -> error("群岛不记录关卡进度")
+}
 
-internal fun migrateStars(old: Int) = chapters.foldIndexed(0) { i, bits, chapter ->
-    if (old and (1 shl i) != 0) bits or chapter.star(0) else bits
+internal fun Chapter.star(index: Int) = 1 shl (saveSlot * 6 + index)
+
+internal fun migrateStars(old: Int) = chapters.fold(0) { bits, chapter ->
+    if (old and (1 shl chapter.saveSlot) != 0) bits or chapter.star(0) else bits
 }

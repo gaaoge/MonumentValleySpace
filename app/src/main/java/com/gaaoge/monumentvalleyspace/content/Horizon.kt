@@ -180,7 +180,12 @@ private fun paintSky(chapter: Chapter): Bitmap {
     val bitmap = Bitmap.createBitmap(2048, 1024, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val random = Random(317 + chapter.ordinal)
+    val random = Random(when (chapter) {
+        Chapter.GALLERY -> 317
+        Chapter.COURT -> 318
+        Chapter.LAMPS -> 320
+        Chapter.TIDE -> 319
+    })
     val sea = chapter == Chapter.TIDE
     val dusk = chapter == Chapter.LAMPS
     val tones = when {

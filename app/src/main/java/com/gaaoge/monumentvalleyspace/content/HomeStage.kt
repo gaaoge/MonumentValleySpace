@@ -354,7 +354,7 @@ private fun Atlas(page: Destination, journey: Journey) {
     }
     when (page.screen) {
         Screen.COVER -> {
-            Text(text = "循 晨 光 · 渡 月 海 · 点 暮 灯", fontSize = 20.sp, color = Color(0xFF586573))
+            Text(text = "循 晨 光 · 点 暮 灯 · 渡 月 海", fontSize = 20.sp, color = Color(0xFF586573))
             StoneKey(Modifier.size(222.dp, 62.dp), Color(0xFF216D72), label = "开始旅程", onClick = { journey.open(Destination(Screen.CHAPTERS)) }) {
                 Text(text = "开 始 旅 程", fontSize = 23.sp, color = Color.White)
             }
